@@ -30,8 +30,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (allow non-secret production/example Cloud Run URL templates)
+# env files (allow non-secret Cloud Run endpoint configs)
 .env*
+!.env
 !.env.example
 !.env.production
 

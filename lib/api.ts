@@ -9,6 +9,7 @@ import type {
   VLMModelInfo,
 } from "./types";
 
+const USE_LOCAL_BACKEND = process.env.NEXT_PUBLIC_USE_LOCAL_BACKEND === "true";
 const ENV_API = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/$/, "") || "";
 const DEFAULT_REMOTE_API = "https://phagusynth-backend-757402049146.europe-west1.run.app";
 const BACKEND_PORT = process.env.NEXT_PUBLIC_BACKEND_PORT || "8000";
@@ -62,19 +63,13 @@ export function isRemoteHttpsWithoutBackend(): boolean {
 export function getApiBase(): string {
   const override = getRuntimeOverrideUrl();
   if (override) return override;
-  if (ENV_API) return ENV_API;
-  if (typeof window !== "undefined" && window.location?.hostname) {
-    const host = window.location.hostname;
-    if (
-      window.location.protocol === "https:" &&
-      host !== "localhost" &&
-      host !== "127.0.0.1"
-    ) {
-      return DEFAULT_REMOTE_API;
+  if (USE_LOCAL_BACKEND) {
+    if (typeof window !== "undefined" && window.location?.hostname) {
+      return `${window.location.protocol}//${window.location.hostname}:${BACKEND_PORT}`;
     }
-    return `${window.location.protocol}//${host}:${BACKEND_PORT}`;
+    return `http://127.0.0.1:${BACKEND_PORT}`;
   }
-  return `http://127.0.0.1:${BACKEND_PORT}`;
+  return ENV_API || DEFAULT_REMOTE_API;
 }
 
 export function getWsBase(): string {

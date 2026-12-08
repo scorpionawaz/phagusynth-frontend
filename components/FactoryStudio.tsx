@@ -21,6 +21,7 @@ import {
   assetUrl,
   downloadSinglePreviewZip,
   generatePreview,
+  getApiBase,
   getBatchStatus,
   getBatchTasksJsonlUrl,
   getBatchZipUrl,
@@ -1097,7 +1098,7 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
       <section className="flex flex-col gap-4 lg:col-span-8">
         {errorMsg && (
           <div className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-4 py-2.5 text-xs text-rose-200">
-            Backend error: {errorMsg} — ensure FastAPI is running on port 8000.
+            Backend error ({getApiBase() || "API unset"}): {errorMsg}.
           </div>
         )}
 
