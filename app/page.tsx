@@ -1,68 +1,130 @@
-import Image from "next/image";
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { fetchHealth, getWsBase } from "@/lib/api";
+import type { PhysicsParams, TelemetrySnapshot, VLMModelInfo } from "@/lib/types";
+import { AnalyticsDashboard } from "@/components/AnalyticsDashboard";
+import { BenchmarkArena } from "@/components/BenchmarkArena";
+import { FactoryStudio } from "@/components/FactoryStudio";
+import { HomeOverview } from "@/components/HomeOverview";
+import { type ScreenTab, TelemetryBar } from "@/components/TelemetryBar";
 
 export default function Home() {
+  const [activeTab, setActiveTab] = useState<ScreenTab>("home");
+  const [telemetry, setTelemetry] = useState<TelemetrySnapshot | null>(null);
+  const [wsConnected, setWsConnected] = useState<boolean>(false);
+  const [models, setModels] = useState<VLMModelInfo[]>([]);
+  const [studioPhysics, setStudioPhysics] = useState<PhysicsParams | undefined>(
+    undefined
+  );
+  const [endpointEpoch, setEndpointEpoch] = useState<number>(0);
+
+  // Support deep links like /?tab=studio or /?tab=arena without synchronous effect state updates
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "studio" || t === "arena" || t === "analytics" || t === "home") {
+      const id = window.requestAnimationFrame(() => setActiveTab(t));
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, []);
+
+  const handleSelectTab = useCallback((tab: ScreenTab) => {
+    setActiveTab(tab);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (tab === "home") {
+        url.searchParams.delete("tab");
+      } else {
+        url.searchParams.set("tab", tab);
+      }
+      window.history.replaceState({}, "", url.toString());
+    }
+  }, []);
+
+  const handleEndpointChanged = useCallback(() => {
+    setWsConnected(false);
+    setTelemetry(null);
+    setEndpointEpoch((e) => e + 1);
+  }, []);
+
+  useEffect(() => {
+    let ws: WebSocket | null = null;
+    let alive = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    fetchHealth()
+      .then((h) => {
+        if (!alive) return;
+        setTelemetry(h.telemetry);
+        setModels(h.models);
+      })
+      .catch(() => {
+        // Handled cleanly when backend is cold or endpoint not yet set
+      });
+
+    const connect = () => {
+      if (!alive) return;
+      const wsBase = getWsBase();
+      if (!wsBase) {
+        setWsConnected(false);
+        return;
+      }
+      ws = new WebSocket(`${wsBase}/ws/telemetry`);
+      ws.onopen = () => {
+        if (alive) setWsConnected(true);
+      };
+      ws.onmessage = (evt) => {
+        try {
+          setTelemetry(JSON.parse(evt.data) as TelemetrySnapshot);
+        } catch {
+          // ignore malformed telemetry message
+        }
+      };
+      ws.onclose = () => {
+        if (!alive) return;
+        setWsConnected(false);
+        retryTimer = setTimeout(connect, 2500);
+      };
+      ws.onerror = () => {
+        ws?.close();
+      };
+    };
+    connect();
+
+    return () => {
+      alive = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      ws?.close();
+    };
+  }, [endpointEpoch]);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+    <div className="flex min-h-screen flex-col">
+      <TelemetryBar
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        telemetry={telemetry}
+        wsConnected={wsConnected}
+        onEndpointChanged={handleEndpointChanged}
+      />
+
+      <main className="flex-1 pb-12">
+        {activeTab === "home" && (
+          <HomeOverview onNavigate={handleSelectTab} />
+        )}
+        {activeTab === "studio" && (
+          <FactoryStudio onPhysicsChange={setStudioPhysics} />
+        )}
+        {activeTab === "arena" && (
+          <BenchmarkArena
+            availableModels={models}
+            studioPhysics={studioPhysics}
+          />
+        )}
+        {activeTab === "analytics" && (
+          <AnalyticsDashboard onNavigateArena={() => handleSelectTab("arena")} />
+        )}
       </main>
     </div>
   );
