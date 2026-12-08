@@ -90,10 +90,33 @@ function requireApiBase(): string {
   const base = getApiBase();
   if (!base) {
     throw new Error(
-      "Cloud Run backend URL not configured. Set NEXT_PUBLIC_API_URL in Vercel or click Backend Endpoint in the top bar."
+      "Cloud Run backend URL not configured. Set NEXT_PUBLIC_API_URL in Vercel or click API in the top bar."
     );
   }
   return base;
+}
+
+async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  const base = requireApiBase();
+  const normPath = path.startsWith("/") ? path : `/${path}`;
+  try {
+    return await fetch(`${base}${normPath}`, init);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw err;
+    }
+    // Browser CORS block (e.g. custom Vercel domain) or transient cold-start network drop:
+    // automatically retry through same-origin Next.js proxy route on Vercel.
+    if (typeof window !== "undefined" && !USE_LOCAL_BACKEND) {
+      const proxyHeaders = new Headers(init?.headers);
+      proxyHeaders.set("x-phagusynth-target", base);
+      return await fetch(`/api/proxy${normPath}`, {
+        ...init,
+        headers: proxyHeaders,
+      });
+    }
+    throw err;
+  }
 }
 
 export async function fetchHealth(): Promise<{
@@ -103,7 +126,7 @@ export async function fetchHealth(): Promise<{
   telemetry: TelemetrySnapshot;
   models: VLMModelInfo[];
 }> {
-  const res = await fetch(`${requireApiBase()}/api/health`, { cache: "no-store" });
+  const res = await apiFetch("/api/health", { cache: "no-store" });
   if (!res.ok) throw new Error(`Health check failed: ${res.status}`);
   return res.json();
 }
@@ -113,7 +136,7 @@ export async function generatePreview(
   seed?: number,
   signal?: AbortSignal
 ): Promise<PreviewResponse> {
-  const res = await fetch(`${requireApiBase()}/api/preview`, {
+  const res = await apiFetch("/api/preview", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ physics, seed: seed ?? null, include_aux: true }),
@@ -129,7 +152,7 @@ export async function startBatchJob(
   chunkSize: number = 16,
   saveAllImages: boolean = true
 ): Promise<{ batch_id: string; status: string; total: number }> {
-  const res = await fetch(`${requireApiBase()}/api/batches/start`, {
+  const res = await apiFetch("/api/batches/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -145,7 +168,7 @@ export async function startBatchJob(
 }
 
 export async function listBatches(): Promise<{ batches: SavedBatchRecord[] }> {
-  const res = await fetch(`${requireApiBase()}/api/batches`, { cache: "no-store" });
+  const res = await apiFetch("/api/batches", { cache: "no-store" });
   if (!res.ok) throw new Error(`List batches failed: ${res.status}`);
   return res.json();
 }
@@ -169,7 +192,7 @@ export async function downloadSinglePreviewZip(
   seed: number,
   recipeId: string
 ): Promise<void> {
-  const res = await fetch(`${requireApiBase()}/api/preview/download-zip`, {
+  const res = await apiFetch("/api/preview/download-zip", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ physics, seed, include_aux: true }),
@@ -187,7 +210,7 @@ export async function downloadSinglePreviewZip(
 }
 
 export async function getBatchStatus(batchId: string): Promise<BatchJobState> {
-  const res = await fetch(`${requireApiBase()}/api/batches/${encodeURIComponent(batchId)}`, {
+  const res = await apiFetch(`/api/batches/${encodeURIComponent(batchId)}`, {
     cache: "no-store",
   });
   if (!res.ok) throw new Error(`Batch status failed: ${res.status}`);
@@ -198,7 +221,7 @@ export async function verifyArenaKey(
   provider: string,
   apiKey: string
 ): Promise<{ valid: boolean; provider: string; detail: string }> {
-  const res = await fetch(`${requireApiBase()}/api/arena/verify-key`, {
+  const res = await apiFetch("/api/arena/verify-key", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ provider, api_key: apiKey }),
@@ -214,7 +237,7 @@ export async function startArenaRun(payload: {
   custom_physics?: PhysicsParams;
   api_keys?: Record<string, string>;
 }): Promise<{ run_id: string; status: string; models: string[] }> {
-  const res = await fetch(`${requireApiBase()}/api/arena/start`, {
+  const res = await apiFetch("/api/arena/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -224,7 +247,7 @@ export async function startArenaRun(payload: {
 }
 
 export async function getArenaStatus(runId: string): Promise<ArenaStreamState> {
-  const res = await fetch(`${requireApiBase()}/api/arena/${encodeURIComponent(runId)}`, {
+  const res = await apiFetch(`/api/arena/${encodeURIComponent(runId)}`, {
     cache: "no-store",
   });
   if (!res.ok) throw new Error(`Arena status failed: ${res.status}`);
@@ -232,7 +255,7 @@ export async function getArenaStatus(runId: string): Promise<ArenaStreamState> {
 }
 
 export async function fetchAnalytics(): Promise<AnalyticsSummary> {
-  const res = await fetch(`${requireApiBase()}/api/analytics`, { cache: "no-store" });
+  const res = await apiFetch("/api/analytics", { cache: "no-store" });
   if (!res.ok) throw new Error(`Analytics fetch failed: ${res.status}`);
   return res.json();
 }
