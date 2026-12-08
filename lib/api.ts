@@ -10,6 +10,7 @@ import type {
 } from "./types";
 
 const ENV_API = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/$/, "") || "";
+const DEFAULT_REMOTE_API = "https://phagusynth-backend-757402049146.europe-west1.run.app";
 const BACKEND_PORT = process.env.NEXT_PUBLIC_BACKEND_PORT || "8000";
 const STORAGE_KEY = "phagusynth_api_url";
 
@@ -49,7 +50,7 @@ export function clearRuntimeApiBase(): void {
 
 export function isRemoteHttpsWithoutBackend(): boolean {
   if (typeof window === "undefined") return false;
-  if (ENV_API || getRuntimeOverrideUrl()) return false;
+  if (ENV_API || DEFAULT_REMOTE_API || getRuntimeOverrideUrl()) return false;
   const host = window.location.hostname;
   return (
     window.location.protocol === "https:" &&
@@ -69,8 +70,7 @@ export function getApiBase(): string {
       host !== "localhost" &&
       host !== "127.0.0.1"
     ) {
-      // Avoid mixed-content port guessing on Vercel HTTPS when NEXT_PUBLIC_API_URL is unset
-      return "";
+      return DEFAULT_REMOTE_API;
     }
     return `${window.location.protocol}//${host}:${BACKEND_PORT}`;
   }
@@ -196,6 +196,19 @@ export async function getBatchStatus(batchId: string): Promise<BatchJobState> {
     cache: "no-store",
   });
   if (!res.ok) throw new Error(`Batch status failed: ${res.status}`);
+  return res.json();
+}
+
+export async function verifyArenaKey(
+  provider: string,
+  apiKey: string
+): Promise<{ valid: boolean; provider: string; detail: string }> {
+  const res = await fetch(`${requireApiBase()}/api/arena/verify-key`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ provider, api_key: apiKey }),
+  });
+  if (!res.ok) throw new Error(`Key verification failed: ${res.status}`);
   return res.json();
 }
 

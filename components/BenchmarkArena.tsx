@@ -15,6 +15,7 @@ import {
   getArenaStatus,
   getWsBase,
   startArenaRun,
+  verifyArenaKey,
 } from "@/lib/api";
 import type { ArenaStreamState, PhysicsParams, VLMModelInfo } from "@/lib/types";
 import { XRayOverlayCanvas } from "./XRayOverlayCanvas";
@@ -47,6 +48,9 @@ export function BenchmarkArena({
     anthropic: "",
     qwen: "",
   });
+  const [keyStatus, setKeyStatus] = useState<
+    Record<string, { checking?: boolean; valid?: boolean; detail?: string }>
+  >({});
 
   const [running, setRunning] = useState<boolean>(false);
   const [stream, setStream] = useState<ArenaStreamState | null>(null);
@@ -64,10 +68,69 @@ export function BenchmarkArena({
   };
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = window.sessionStorage.getItem("phagusynth_arena_keys");
+        if (raw) {
+          const parsed = JSON.parse(raw) as Record<string, string>;
+          const id = window.requestAnimationFrame(() =>
+            setApiKeys((prev) => ({ ...prev, ...parsed }))
+          );
+          return () => {
+            window.cancelAnimationFrame(id);
+            stopSync();
+          };
+        }
+      } catch {
+        // ignore storage parse failure
+      }
+    }
     return () => {
       stopSync();
     };
   }, []);
+
+  const updateProviderKey = (provider: string, value: string) => {
+    setApiKeys((prev) => {
+      const next = { ...prev, [provider]: value };
+      if (typeof window !== "undefined") {
+        try {
+          window.sessionStorage.setItem("phagusynth_arena_keys", JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+      }
+      return next;
+    });
+    setKeyStatus((prev) => ({ ...prev, [provider]: {} }));
+  };
+
+  const handleVerifyKey = async (provider: string) => {
+    const val = (apiKeys[provider] || "").trim();
+    if (!val) {
+      setKeyStatus((prev) => ({
+        ...prev,
+        [provider]: { valid: false, detail: "Paste a key first" },
+      }));
+      return;
+    }
+    setKeyStatus((prev) => ({ ...prev, [provider]: { checking: true } }));
+    try {
+      const res = await verifyArenaKey(provider, val);
+      setKeyStatus((prev) => ({
+        ...prev,
+        [provider]: { valid: res.valid, detail: res.detail },
+      }));
+    } catch (err) {
+      setKeyStatus((prev) => ({
+        ...prev,
+        [provider]: {
+          valid: false,
+          detail: err instanceof Error ? err.message : "Failed to verify key",
+        },
+      }));
+    }
+  };
 
   const toggleModel = (id: string) => {
     setSelectedModels((prev) => {
@@ -171,7 +234,7 @@ export function BenchmarkArena({
               </h2>
             </div>
             <p className="text-xs text-slate-400">
-              Select 2–4 frontier multimodal models to stress-test against newly synthesized, uncontaminated strips.
+              Select 1–4 frontier multimodal models to stress-test against newly synthesized, uncontaminated strips.
             </p>
           </div>
 
@@ -207,6 +270,11 @@ export function BenchmarkArena({
             >
               <KeyRound className="h-3.5 w-3.5 text-amber-400" />
               API Keys
+              {Object.values(apiKeys).filter((v) => v.trim().length > 0).length > 0 && (
+                <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                  {Object.values(apiKeys).filter((v) => v.trim().length > 0).length} Live
+                </span>
+              )}
             </button>
 
             <button
@@ -301,26 +369,56 @@ export function BenchmarkArena({
 
         {/* Optional Live API Key Configuration */}
         {showKeyDrawer && (
-          <div className="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-slate-800 bg-slate-950/90 p-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { provider: "gemini", label: "Gemini API Key" },
-              { provider: "openai", label: "OpenAI API Key" },
-              { provider: "anthropic", label: "Anthropic API Key" },
-              { provider: "qwen", label: "Qwen / DashScope Key" },
-            ].map((item) => (
-              <label key={item.provider} className="block text-[11px]">
-                <span className="mb-1 block font-mono text-slate-400">{item.label}</span>
-                <input
-                  type="password"
-                  placeholder="Optional (uses calibrated physics sim if blank)"
-                  value={apiKeys[item.provider] || ""}
-                  onChange={(e) =>
-                    setApiKeys((k) => ({ ...k, [item.provider]: e.target.value }))
-                  }
-                  className="w-full rounded border border-slate-800 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-100"
-                />
-              </label>
-            ))}
+          <div className="mt-4 space-y-2.5 rounded-lg border border-slate-800 bg-slate-950/90 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+              <span>
+                Paste live provider keys (Gemini, OpenAI, Anthropic, Qwen/DashScope) or OpenRouter (<code className="text-sky-300">sk-or-...</code>) keys.
+              </span>
+              <span className="text-[10px] text-slate-500">
+                Stored only in this browser tab session.
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                { provider: "gemini", label: "Gemini API Key (AIza...)" },
+                { provider: "openai", label: "OpenAI API Key (sk-...)" },
+                { provider: "anthropic", label: "Anthropic Key (sk-ant-...)" },
+                { provider: "qwen", label: "Qwen / DashScope Key" },
+              ].map((item) => {
+                const st = keyStatus[item.provider];
+                return (
+                  <div key={item.provider} className="space-y-1 text-[11px]">
+                    <span className="block font-mono text-slate-400">{item.label}</span>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="password"
+                        placeholder="Optional (physics sim if blank)"
+                        value={apiKeys[item.provider] || ""}
+                        onChange={(e) => updateProviderKey(item.provider, e.target.value)}
+                        className="min-w-0 flex-1 rounded border border-slate-800 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-100 outline-none focus:border-cyan-400"
+                      />
+                      <button
+                        type="button"
+                        disabled={Boolean(st?.checking)}
+                        onClick={() => handleVerifyKey(item.provider)}
+                        className="shrink-0 rounded border border-slate-700 bg-slate-800 px-2 py-1 font-mono text-[10px] font-semibold text-slate-200 hover:border-cyan-400 disabled:opacity-50 cursor-pointer"
+                      >
+                        {st?.checking ? "..." : "Test"}
+                      </button>
+                    </div>
+                    {st?.detail && (
+                      <div
+                        className={`font-mono text-[10px] leading-snug ${
+                          st.valid ? "text-emerald-400" : "text-rose-400"
+                        }`}
+                      >
+                        {st.detail}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>

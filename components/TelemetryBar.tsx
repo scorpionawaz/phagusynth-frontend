@@ -221,7 +221,7 @@ export function TelemetryBar({
                 type="url"
                 value={endpointDraft}
                 onChange={(e) => setEndpointDraft(e.target.value)}
-                placeholder="https://phagusynth-api-xxxx.a.run.app"
+                placeholder="https://phagusynth-backend-757402049146.europe-west1.run.app"
                 className="mb-2.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-slate-100 outline-none focus:border-sky-400"
               />
               <div className="flex items-center justify-between gap-2">
