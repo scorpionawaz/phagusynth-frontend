@@ -127,7 +127,7 @@ export function TelemetryBar({
 }: TelemetryBarProps) {
   const vramUsed = telemetry?.vram_used_mb ?? 0;
   const vramTotal =
-    telemetry?.vram_total_mb ?? (activeServerId === "cloudrun" ? 6144 : 4096);
+    telemetry?.vram_total_mb ?? (activeServerId === "cloudrun" ? 1024 : 4096);
   const vramPct = telemetry?.vram_percent ?? 0;
   const gpuUtil = telemetry?.gpu_utilization_pct ?? 0;
   const ips = telemetry?.throughput_ips ?? 0;
@@ -163,7 +163,7 @@ export function TelemetryBar({
   const cleanedDeviceName = formatGpuName(telemetry?.device_name);
   const displayDeviceName =
     activeServerId === "cloudrun"
-      ? "Google Cloud Run · 6 GB RAM · 4 vCPU"
+      ? "Google Cloud Run · 1 GB RAM · 2 vCPU"
       : cleanedDeviceName === "CPU Fallback"
       ? "Local Workstation · CPU Mode"
       : cleanedDeviceName ||
@@ -187,9 +187,9 @@ export function TelemetryBar({
                 </strong>{" "}
                 connects free whenever live ·{" "}
                 <strong className="font-semibold text-white">
-                  Google Cloud Run (6 GB RAM · 4 vCPU)
+                  Google Cloud Run (1 GB RAM · 2 vCPU · asia-south1 Mumbai)
                 </strong>{" "}
-                stays offline at ₹0 until explicitly confirmed due to student costing constraints (GPU planned if cloud credits are provided).
+                stays offline at ₹0 until explicitly confirmed due to student costing constraints (CPU-only: Cloud Run GPU service unavailable in asia-south1 Mumbai by GCP).
               </span>
               <span className="text-slate-600">•</span>
               <span className="text-slate-300">
@@ -323,9 +323,9 @@ export function TelemetryBar({
                 ? isStarting
                   ? "Verifying /api/health startup ping..."
                   : isStandby
-                  ? "6 GB RAM · 4 vCPU · ₹12–17/dataset"
+                  ? "1 GB RAM · 2 vCPU · ₹12–17/dataset"
                   : isOnline
-                  ? "6 GB RAM · 4 vCPU · europe-west1"
+                  ? "1 GB RAM · 2 vCPU · asia-south1 (No GCP GPU)"
                   : st.reason || "Startup ping failed"
                 : serverId === "ngrok"
                 ? isOnline && st.detectedDevice

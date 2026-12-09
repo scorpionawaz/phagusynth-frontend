@@ -16,7 +16,7 @@ const USE_LOCAL_BACKEND = process.env.NEXT_PUBLIC_USE_LOCAL_BACKEND === "true";
 const ENV_API = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/$/, "") || "";
 const ENV_NGROK = process.env.NEXT_PUBLIC_NGROK_URL?.trim().replace(/\/$/, "") || "";
 const DEFAULT_REMOTE_API =
-  "https://phagusynth-backend-757402049146.europe-west1.run.app";
+  "https://phagusynth-backend-757402049146.asia-south1.run.app";
 const DEFAULT_NGROK_API =
   "https://irreproachably-pure-jazmine.ngrok-free.dev";
 const BACKEND_PORT = process.env.NEXT_PUBLIC_BACKEND_PORT || "8000";
@@ -72,9 +72,9 @@ export function getComputeServerCatalog(): ComputeServerConfig[] {
       id: "cloudrun",
       shortName: "Google Cloud Run",
       label: "Google Cloud Run · Standby CPU",
-      hardwareSpec: "6 GB RAM · 4 vCPU Instances · europe-west1",
+      hardwareSpec: "1 GB RAM · 2 vCPU · asia-south1 Mumbai (No GCP GPU)",
       description:
-        "Billed serverless cloud fallback — requires explicit confirmation before waking (~₹12–17/request).",
+        "CPU-only serverless fallback in asia-south1 Mumbai (GCP GPU service unavailable in this region) — requires confirmation (~₹12–17/req).",
       url: ENV_API || DEFAULT_REMOTE_API,
       isTunnel: false,
     },
@@ -360,7 +360,7 @@ export async function probeCloudRunAfterConfirmation(): Promise<{
               config: cloudCfg,
               status: "online",
               latencyMs: lastLatency,
-              detectedDevice: "Google Cloud Run · 6 GB RAM · 4 vCPU",
+              detectedDevice: "Google Cloud Run · 1 GB RAM · 2 vCPU",
               cudaAvailable: false,
             },
             telemetry: data.telemetry ?? null,

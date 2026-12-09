@@ -5,7 +5,7 @@ export const maxDuration = 60;
 const ENV_API = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/$/, "") || "";
 const ENV_NGROK = process.env.NEXT_PUBLIC_NGROK_URL?.trim().replace(/\/$/, "") || "";
 const DEFAULT_UPSTREAM =
-  ENV_API || "https://phagusynth-backend-757402049146.europe-west1.run.app";
+  ENV_API || "https://phagusynth-backend-757402049146.asia-south1.run.app";
 const DEFAULT_NGROK = "https://irreproachably-pure-jazmine.ngrok-free.dev";
 
 function isAllowedUpstream(raw: string): boolean {
