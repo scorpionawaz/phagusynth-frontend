@@ -8,6 +8,8 @@ export interface CustomSectionSpec {
 export interface PhysicsParams {
   glare_intensity: number;
   crinkle_depth: number;
+  fold_count: number;
+  fold_angle_deg: number;
   camera_tilt_deg: number;
   popped_ratio: number;
   crushed_ratio: number;
@@ -218,16 +220,52 @@ export interface ModelPrediction {
   tokens_used: number;
   failure_category?: string | null;
   reason: string;
+  tool_call_name?: string | null;
+  tool_call_args?: Record<string, unknown> | null;
+}
+
+export interface ArenaToolCallRecord {
+  model_id: string;
+  model_name: string;
+  mode: string;
+  tool_call_name?: string | null;
+  tool_call_args: Record<string, unknown>;
+  latency_ms: number;
+  tokens_used: number;
 }
 
 export interface ArenaEvent {
   step: number;
+  image_index?: number;
+  images_tested?: number;
+  images_per_call?: number;
+  api_calls_per_model?: number;
   total_tasks: number;
   recipe: SceneGraphRecipe;
   task: EvaluationTask;
   image_url: string;
   image_b64: string;
   predictions: ModelPrediction[];
+  tool_calls?: ArenaToolCallRecord[];
+}
+
+export interface GeminiAvailableModel {
+  id: string;
+  name: string;
+  description: string;
+  input_token_limit: number;
+  output_token_limit: number;
+  supports_image_input: boolean;
+  supports_text_output: boolean;
+}
+
+export interface GeminiModelsDiscoveryResponse {
+  configured: boolean;
+  key_source: "server_env" | "session_input" | "none";
+  valid: boolean;
+  detail: string;
+  excluded_count: number;
+  models: GeminiAvailableModel[];
 }
 
 export interface ArenaScoreboardEntry {
@@ -239,9 +277,44 @@ export interface ArenaScoreboardEntry {
   mode: string;
 }
 
+export interface ArenaScanRowPrediction {
+  model_id: string;
+  model_name: string;
+  recognized: string;
+  raw_response?: string;
+  passed: boolean;
+  iou?: number | null;
+  failure_category?: string;
+  reason?: string;
+}
+
+export interface ArenaScanSummaryRow {
+  category: string;
+  ground_truth: string;
+  predictions: ArenaScanRowPrediction[];
+}
+
+export interface ArenaScanSummary {
+  image_index: number;
+  brand_name: string;
+  dosage_str: string;
+  image_url: string;
+  degradation_bucket: string;
+  all_passed: boolean;
+  passed_checks: number;
+  total_checks: number;
+  rows: ArenaScanSummaryRow[];
+}
+
 export interface ArenaStreamState {
   run_id: string;
   status: string;
+  benchmark_mode?: "cost_saving" | "express";
+  started_at_unix?: number | null;
+  images_tested?: number;
+  images_passed?: number;
+  images_per_call?: number;
+  api_calls_per_model?: number;
   completed_tasks: number;
   total_tasks: number;
   scoreboard: ArenaScoreboardEntry[];
@@ -255,6 +328,9 @@ export interface ArenaStreamState {
     image_url: string;
     predictions: ModelPrediction[];
   }>;
+  scans_summary?: ArenaScanSummary[];
+  report_url?: string | null;
+  report_pdf_url?: string | null;
 }
 
 export interface FailureGalleryItem {
@@ -293,4 +369,32 @@ export interface AnalyticsSummary {
   bucket_accuracy: Array<Record<string, number | string | null>>;
   failure_matrix: Array<Record<string, number | string>>;
   failure_gallery: FailureGalleryItem[];
+}
+
+export type ComputeServerId = "local" | "cloudrun" | "ngrok";
+
+export type ComputeServerReachability =
+  | "checking"
+  | "online"
+  | "offline"
+  | "standby"
+  | "starting";
+
+export interface ComputeServerConfig {
+  id: ComputeServerId;
+  shortName: string;
+  label: string;
+  hardwareSpec: string;
+  description: string;
+  url: string;
+  isTunnel?: boolean;
+}
+
+export interface ComputeServerState {
+  config: ComputeServerConfig;
+  status: ComputeServerReachability;
+  latencyMs: number | null;
+  detectedDevice: string | null;
+  cudaAvailable: boolean;
+  reason?: string;
 }

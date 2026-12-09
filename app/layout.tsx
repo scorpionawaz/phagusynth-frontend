@@ -1,21 +1,15 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Google_Sans, Google_Sans_Code } from "next/font/google";
 import "./globals.css";
 
-const plusJakarta = Plus_Jakarta_Sans({
-  variable: "--font-jakarta",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-});
-
-const inter = Inter({
-  variable: "--font-inter",
+const googleSans = Google_Sans({
+  variable: "--font-google-sans",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
+const googleSansCode = Google_Sans_Code({
+  variable: "--font-google-sans-code",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
 });
@@ -34,9 +28,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${plusJakarta.variable} ${inter.variable} ${jetbrainsMono.variable} h-full dark antialiased`}
+      className={`${googleSans.variable} ${googleSansCode.variable} h-full dark antialiased`}
     >
-      <body className="min-h-full flex flex-col selection:bg-orange-500/30 selection:text-orange-100">
+      <body className="min-h-full flex flex-col selection:bg-[#4285F4]/30 selection:text-[#D3E3FD]">
         {children}
       </body>
     </html>

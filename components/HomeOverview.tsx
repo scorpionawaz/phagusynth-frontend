@@ -9,6 +9,7 @@ import {
   Swords,
 } from "lucide-react";
 import type { ScreenTab } from "./TelemetryBar";
+import { InnodataLogoIcon } from "./BrandIcons";
 
 interface HomeOverviewProps {
   onNavigate: (tab: ScreenTab) => void;
@@ -365,16 +366,7 @@ export function HomeOverview({ onNavigate }: HomeOverviewProps) {
           <div className="flex flex-col gap-5 lg:col-span-5 lg:pl-4">
             <div className="inline-flex w-fit flex-wrap items-center gap-3 rounded-full border border-sky-400/30 bg-[#041229]/85 px-4 py-1.5 backdrop-blur-md">
               <span className="inline-flex items-center gap-2 font-display text-sm font-bold tracking-tight text-white">
-                <span className="grid grid-cols-3 gap-[2px]">
-                  {Array.from({ length: 9 }).map((_, i) => (
-                    <span
-                      key={i}
-                      className={`h-1.5 w-1.5 rounded-[1px] ${
-                        i % 2 === 0 ? "bg-sky-400" : "bg-blue-500"
-                      }`}
-                    />
-                  ))}
-                </span>
+                <InnodataLogoIcon className="h-4 w-4" />
                 Innodata
               </span>
               <span className="h-4 w-px bg-slate-600" />

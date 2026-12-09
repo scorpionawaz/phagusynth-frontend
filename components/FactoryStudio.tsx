@@ -8,6 +8,7 @@ import {
   Cpu,
   Download,
   FileJson,
+  Loader2,
   Pill,
   Play,
   Plus,
@@ -55,6 +56,8 @@ const DEFAULT_CUSTOM_SECTIONS: CustomSectionSpec[] = [
 const DEFAULT_PHYSICS: PhysicsParams = {
   glare_intensity: 0.48,
   crinkle_depth: 0.36,
+  fold_count: 1,
+  fold_angle_deg: 34,
   camera_tilt_deg: 14,
   popped_ratio: 0.30,
   crushed_ratio: 0.10,
@@ -78,6 +81,8 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
   const [seed, setSeed] = useState<number>(4242);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [loadingPreview, setLoadingPreview] = useState<boolean>(false);
+  const [pendingSync, setPendingSync] = useState<boolean>(false);
+  const [renderElapsedMs, setRenderElapsedMs] = useState<number>(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showJson, setShowJson] = useState<boolean>(false);
 
@@ -138,6 +143,8 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
     previewAbortRef.current?.abort();
     const ctrl = new AbortController();
     previewAbortRef.current = ctrl;
+    setPendingSync(false);
+    setRenderElapsedMs(0);
     setLoadingPreview(true);
     setErrorMsg(null);
     try {
@@ -155,6 +162,15 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
     }
   }, []);
 
+  useEffect(() => {
+    if (!loadingPreview) return;
+    const started = Date.now();
+    const tick = setInterval(() => {
+      setRenderElapsedMs(Date.now() - started);
+    }, 100);
+    return () => clearInterval(tick);
+  }, [loadingPreview]);
+
   const syncCustomToPhysics = useCallback(
     (
       enabled: boolean,
@@ -165,6 +181,7 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
       sections: CustomSectionSpec[],
       rows: number
     ) => {
+      setPendingSync(true);
       if (!enabled) {
         setPhysics((p) => ({
           ...p,
@@ -266,7 +283,7 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
   useEffect(() => {
     onPhysicsChange?.(physics);
     const timer = setTimeout(() => {
-      runPreview(physics, seed);
+      void runPreview(physics, seed);
     }, 220);
     return () => clearTimeout(timer);
   }, [physics, seed, runPreview, onPhysicsChange]);
@@ -278,8 +295,16 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
     };
   }, [stopBatchSync]);
 
+  const isUpdatingPreview = pendingSync || loadingPreview;
+
   const updatePhys = <K extends keyof PhysicsParams>(key: K, value: PhysicsParams[K]) => {
+    setPendingSync(true);
     setPhysics((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const requestNewSeed = (nextSeed: number) => {
+    setPendingSync(true);
+    setSeed(nextSeed);
   };
 
   const handleSetOnTablet = () => {
@@ -302,12 +327,15 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
   };
 
   const applyPreset = (name: "clean" | "glare" | "crinkle" | "max") => {
+    setPendingSync(true);
     setPhysics((prev) => {
       if (name === "clean") {
         return {
           ...prev,
           glare_intensity: 0.12,
           crinkle_depth: 0.10,
+          fold_count: 0,
+          fold_angle_deg: 0,
           camera_tilt_deg: 3,
           sensor_noise: 0.03,
           motion_blur: 0.0,
@@ -318,6 +346,8 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
           ...prev,
           glare_intensity: 0.88,
           crinkle_depth: 0.35,
+          fold_count: 1,
+          fold_angle_deg: 24,
           camera_tilt_deg: 12,
           sensor_noise: 0.14,
         };
@@ -327,6 +357,8 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
           ...prev,
           glare_intensity: 0.55,
           crinkle_depth: 0.85,
+          fold_count: 2,
+          fold_angle_deg: 38,
           camera_tilt_deg: 20,
           sensor_noise: 0.22,
         };
@@ -335,6 +367,8 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
         ...prev,
         glare_intensity: 0.92,
         crinkle_depth: 0.88,
+        fold_count: 3,
+        fold_angle_deg: 46,
         camera_tilt_deg: 34,
         popped_ratio: 0.4,
         crushed_ratio: 0.15,
@@ -739,22 +773,47 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
           )}
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 shadow-lg">
-          <div className="mb-3 flex items-center justify-between">
+        <div className="relative overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60 p-4 shadow-lg">
+          {isUpdatingPreview && (
+            <div className="absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-slate-800">
+              <div className="animate-buffer-bar h-full rounded-full bg-gradient-to-r from-cyan-400 via-white to-sky-400" />
+            </div>
+          )}
+
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Sliders className="h-4 w-4 text-cyan-400" />
               <h2 className="text-sm font-semibold text-slate-100">
                 Physics &amp; Degradation Shader Controls
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={() => setSeed(Math.floor(Math.random() * 900000) + 1000)}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 transition"
-            >
-              <RefreshCw className={`h-3 w-3 ${loadingPreview ? "animate-spin" : ""}`} />
-              New Strip
-            </button>
+
+            <div className="flex items-center gap-2">
+              {loadingPreview ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-200">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Generating {(renderElapsedMs / 1000).toFixed(1)}s
+                </span>
+              ) : pendingSync ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-amber-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-300 animate-ping" />
+                  Updating...
+                </span>
+              ) : preview ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                  Synced · {preview.render_time_ms}ms
+                </span>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => requestNewSeed(Math.floor(Math.random() * 900000) + 1000)}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 transition cursor-pointer"
+              >
+                <RefreshCw className={`h-3 w-3 ${loadingPreview ? "animate-spin" : ""}`} />
+                New Strip
+              </button>
+            </div>
           </div>
 
           {/* Quick Presets */}
@@ -795,6 +854,24 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
               max={1}
               step={0.02}
               onChange={(v) => updatePhys("crinkle_depth", v)}
+            />
+            <SliderRow
+              label="3D Fold Hinges"
+              valueDisplay={`${physics.fold_count} fold${physics.fold_count === 1 ? "" : "s"}`}
+              value={physics.fold_count}
+              min={0}
+              max={4}
+              step={1}
+              onChange={(v) => updatePhys("fold_count", Math.round(v))}
+            />
+            <SliderRow
+              label="Fold Intensity Angle"
+              valueDisplay={`${physics.fold_angle_deg.toFixed(0)}°`}
+              value={physics.fold_angle_deg}
+              min={0}
+              max={55}
+              step={1}
+              onChange={(v) => updatePhys("fold_angle_deg", v)}
             />
             <SliderRow
               label="Camera Tilt Angle"
@@ -874,6 +951,7 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
                 }
                 onChange={(e) => {
                   const val = e.target.value;
+                  setPendingSync(true);
                   if (!val) {
                     setPhysics((p) => ({ ...p, grid_rows: null, grid_cols: null }));
                   } else {
@@ -1104,7 +1182,13 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
 
         {preview ? (
           <>
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 shadow-xl">
+            <div className="relative overflow-hidden rounded-xl border border-slate-800 bg-slate-900/50 p-4 shadow-xl">
+              {isUpdatingPreview && (
+                <div className="absolute inset-x-0 top-0 h-1 overflow-hidden bg-slate-800/90">
+                  <div className="animate-buffer-bar h-full rounded-full bg-gradient-to-r from-cyan-400 via-white to-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.65)]" />
+                </div>
+              )}
+
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-2">
@@ -1117,6 +1201,14 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
                     <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-slate-300">
                       {preview.recipe.metadata.generic_name}
                     </span>
+                    {isUpdatingPreview && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/45 bg-cyan-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-200">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        {loadingPreview
+                          ? `Generating changes (${(renderElapsedMs / 1000).toFixed(1)}s)...`
+                          : "Queued shader update..."}
+                      </span>
+                    )}
                   </div>
                   <p className="font-mono text-[11px] text-slate-400">
                     Recipe {preview.recipe.recipe_id} · Seed {preview.recipe.seed} ·{" "}
@@ -1166,12 +1258,46 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
                 </div>
               </div>
 
-              <XRayOverlayCanvas
-                imageB64={preview.image_b64}
-                normalMapB64={preview.normal_map_b64}
-                glareMapB64={preview.glare_map_b64}
-                recipe={preview.recipe}
-              />
+              <div className="relative overflow-hidden rounded-xl">
+                <div
+                  className={
+                    isUpdatingPreview
+                      ? "opacity-55 transition-opacity duration-200 pointer-events-none"
+                      : "opacity-100 transition-opacity duration-200"
+                  }
+                >
+                  <XRayOverlayCanvas
+                    imageB64={preview.image_b64}
+                    normalMapB64={preview.normal_map_b64}
+                    glareMapB64={preview.glare_map_b64}
+                    recipe={preview.recipe}
+                  />
+                </div>
+
+                {isUpdatingPreview && (
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#060d1c]/35 backdrop-blur-[2px]">
+                    <span aria-hidden="true" className="glare-flare-beam" />
+                    <div className="relative z-10 flex items-center gap-3 rounded-2xl border border-white/25 bg-[#0b1326]/90 px-5 py-3 shadow-[0_12px_40px_rgba(0,0,0,0.65)] backdrop-blur-md">
+                      <Loader2 className="h-5 w-5 animate-spin text-cyan-300 shrink-0" />
+                      <div>
+                        <p className="text-xs font-semibold text-white">
+                          {loadingPreview
+                            ? "Generating Updated Physics Strip..."
+                            : "Buffering Shader Settings..."}
+                        </p>
+                        <p className="font-mono text-[11px] text-cyan-200/85">
+                          Glare {Math.round(physics.glare_intensity * 100)}% · Folds{" "}
+                          {physics.fold_count}×{physics.fold_angle_deg.toFixed(0)}° · Tilt{" "}
+                          {physics.camera_tilt_deg.toFixed(0)}°
+                          {loadingPreview
+                            ? ` · ${(renderElapsedMs / 1000).toFixed(1)}s`
+                            : ""}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* 4 Deterministic Verifiable Ground-Truth Tasks */}
@@ -1230,7 +1356,7 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
                     <button
                       key={s.recipe_id}
                       type="button"
-                      onClick={() => setSeed(s.recipe.seed)}
+                      onClick={() => requestNewSeed(s.recipe.seed)}
                       className="group overflow-hidden rounded-lg border border-slate-800 bg-slate-950 text-left hover:border-cyan-400/60 transition"
                     >
                       <img
@@ -1254,8 +1380,18 @@ export function FactoryStudio({ onPhysicsChange }: FactoryStudioProps) {
             )}
           </>
         ) : (
-          <div className="flex h-96 items-center justify-center rounded-xl border border-slate-800 bg-slate-900/40 font-mono text-xs text-slate-400">
-            Initializing CUDA procedural texture atlas...
+          <div className="relative overflow-hidden flex h-96 flex-col items-center justify-center gap-3 rounded-xl border border-slate-800 bg-slate-900/50 font-mono text-xs text-slate-300">
+            <div className="animate-buffer-bar absolute top-0 left-0 h-0.5 rounded-full bg-gradient-to-r from-cyan-400 via-white to-sky-400" />
+            <Loader2 className="h-7 w-7 animate-spin text-cyan-400" />
+            <div className="text-center">
+              <p className="font-sans text-sm font-semibold text-white">
+                Generating Initial Medicine Strip...
+              </p>
+              <p className="mt-1 text-[11px] text-slate-400">
+                Initializing CUDA physics &amp; optical shaders
+                {loadingPreview ? ` · ${(renderElapsedMs / 1000).toFixed(1)}s` : ""}
+              </p>
+            </div>
           </div>
         )}
       </section>
